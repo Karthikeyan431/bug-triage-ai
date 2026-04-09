@@ -1,0 +1,49 @@
+name: Bug Scan
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  semgrep:
+    name: Run Semgrep Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: auto
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+  bandit:
+    name: Run Bandit Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Bandit
+        run: pip install bandit
+
+      - name: Run Bandit
+        run: bandit -r . -f json -o bandit_results.json
+        continue-on-error: true
+
+      - name: Send results to backend
+        if: always()
+        run: |
+          curl -X POST ${{ secrets.BACKEND_WEBHOOK_URL }} \
+            -H "Content-Type: application/json" \
+            -d "{\"tool\": \"bandit\", \"results\": $(cat bandit_results.json), \"repository\": \"${{ github.repository }}\", \"commit\": \"${{ github.sha }}\"}"
+        continue-on-error: true
